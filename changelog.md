@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Upgraded `cborm` to `^6.0.0` and pinned `bx-orm` to `^2` in `server.json` (Hibernate 7).
+- The `SettingService` search spec stubs the criteria object instead of mocking the removed `cborm.models.criterion.CriteriaBuilder` class.
+- The unverified user spec in `SecurityServiceTest` now populates with `ignoreTargetLists: true`, as the shared test helper does, so the protected `email` property is set.
+
 ## [1.1.0] - 2026-11-14
 
 ### Added

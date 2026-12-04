@@ -48,12 +48,15 @@ class extends="tests.resources.BaseIntegrationSpec" {
 			} )
 
 			it( "rejects an unverified user without creating a session", () => {
-				var user = userService.new({
-					firstName: "Unverified",
-					lastName: "Tester",
-					email: "unverified-#createUUID()#@example.com",
-					password: "correct-password"
-				} )
+				var user = userService.new(
+					properties: {
+						firstName: "Unverified",
+						lastName: "Tester",
+						email: "unverified-#createUUID()#@example.com",
+						password: "correct-password"
+					},
+					ignoreTargetLists: true
+				)
 				userService.save( user )
 				securityService.logout( quiet: true )
 

@@ -107,7 +107,7 @@ class extends="tests.resources.BaseIntegrationSpec" {
 
 			it( "searches settings through the criteria builder", () => {
 				var service = prepareMock( settingService )
-				var criteria = createEmptyMock( "cborm.models.criterion.CriteriaBuilder" )
+				var criteria = createStub()
 				var records = [ { name: "cbSearchSetting", value: "value" } ]
 
 				criteria.$( "eq" ).$results( criteria )
