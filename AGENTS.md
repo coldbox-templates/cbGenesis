@@ -77,7 +77,7 @@ The following ColdBox modules are installed in this project. Use these when gene
 
 - **cbfs** (^1.2.0)
 - **cbmailservices** (^2)
-- **cborm** (^5.0.0)
+- **cborm** (^6.0.0)
 - **cbsecurity** (^3.9.0)
 - **cbsecurity-passkeys** (^1.0.8)
 - **cbsso** (^3.0.0+17)

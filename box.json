@@ -35,7 +35,7 @@
         "cbmailservices":"^2",
         "cbsecurity":"^3.9.0",
         "vite-helpers":"^2",
-        "cborm":"^5.0.0",
+        "cborm":"^6.0.0",
         "route-visualizer":"^2.2.0+2",
         "cbsecurity-passkeys":"^1.0.8",
         "cbfs":"^1.2.0",
