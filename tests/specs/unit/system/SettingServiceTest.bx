@@ -86,6 +86,29 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				expect( () => settingService.bulkSave( { cbRateLimitWindowSeconds: 86401 } ) ).toThrow( "Setting.Invalid" )
 			} )
 
+			it( "drops ADMIN_ONLY_KEYS from bulkSave() unless the caller is an admin", () => {
+				settingService.getAllSettings( force = true )
+				var originalSaltingKey = settingService.getSetting( "cbSaltingKey" )
+				var originalCeiling    = settingService.getSetting( "cbServerCeilingPerMinute" )
+
+				settingService.bulkSave( {
+					cbSaltingKey            : "attacker-supplied-key",
+					cbServerCeilingLockdown : true,
+					cbServerCeilingPerMinute: 600,
+					cbAppName               : "settings:write got through"
+				} )
+
+				expect( settingService.getSetting( "cbSaltingKey" ) ).toBe( originalSaltingKey )
+				expect( settingService.getSetting( "cbServerCeilingLockdown" ) ).toBeFalse()
+				expect( settingService.getSetting( "cbServerCeilingPerMinute" ) ).toBe( originalCeiling )
+				expect( settingService.getSetting( "cbAppName" ) ).toBe( "settings:write got through" )
+			} )
+
+			it( "saves ADMIN_ONLY_KEYS through bulkSave() when the caller is an admin", () => {
+				settingService.bulkSave( memento: { cbServerCeilingPerMinute: 450 }, isAdmin: true )
+				expect( settingService.getSetting( "cbServerCeilingPerMinute" ) ).toBe( 450 )
+			} )
+
 			it( "self-heals a bulkSave when a cached setting key has no backing database row", () => {
 				// GH #61: bulkSave() used to assume findWhere() always finds a row for any
 				// key the settings cache recognizes, and crashed with "Cannot invoke method

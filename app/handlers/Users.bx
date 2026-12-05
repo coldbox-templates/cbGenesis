@@ -480,7 +480,10 @@ class extends="BaseSecureHandler" {
 			prc.user = userService
 				.getOrFail( rc.userId ?: "" )
 				.populate( rc )
-			prc.user.validateOrFail().save()
+			prc.user.validateOrFail()
+			// Route through UserService.save() - not the entity's raw .save() - so a
+			// password change is bcrypt-hashed and remember tokens are revoked.
+			userService.save( prc.user )
 			auditLogService.info(
 				action     : "user.updated",
 				message    : "User [#prc.user.getEmail()#] was updated.",

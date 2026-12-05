@@ -210,7 +210,14 @@ class extends="app.models.BaseEntity" {
 			"permissions",
 			"apiTokens",
 			"rememberTokens",
-			"passkeys"
+			"passkeys",
+			// password must only ever be set through UserService.save( user, passwordChange = true ),
+			// which bcrypt-hashes it - never via a generic populate(rc) call.
+			"password",
+			// security-sensitive flags: change only through their dedicated, audited setters.
+			"isActive",
+			"isPasswordReset",
+			"is2FactorAuth"
 		]
 	}
 
