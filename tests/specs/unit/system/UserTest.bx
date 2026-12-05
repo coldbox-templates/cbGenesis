@@ -236,6 +236,27 @@ class extends="tests.resources.BaseIntegrationSpec" {
 					expect( memento ).toHaveKey( "isActive" )
 				} )
 			} )
+
+			describe( "population", () => {
+				it( "ignores password, isActive, isPasswordReset and is2FactorAuth from a generic populate(rc)", () => {
+					user.setPassword( "original-hash" )
+						.setIsActive( true )
+						.setIsPasswordReset( false )
+						.setIs2FactorAuth( false )
+
+					user.populate( {
+						password        : "plaintext-from-attacker",
+						isActive        : false,
+						isPasswordReset : true,
+						is2FactorAuth   : true
+					} )
+
+					expect( user.getPassword() ).toBe( "original-hash" )
+					expect( user.getIsActive() ).toBeTrue()
+					expect( user.getIsPasswordReset() ).toBeFalse()
+					expect( user.getIs2FactorAuth() ).toBeFalse()
+				} )
+			} )
 		} )
 	}
 }

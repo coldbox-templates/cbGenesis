@@ -50,7 +50,7 @@ class extends="tests.resources.BaseIntegrationSpec" {
 	 * Saves settings and makes the ceiling read them again at once, as the admin endpoint does.
 	 */
 	private void function saveCeilingSettings( required struct memento ) {
-		settingService.bulkSave( arguments.memento )
+		settingService.bulkSave( memento: arguments.memento, isAdmin: true )
 		serverCeilingService.refresh()
 	}
 

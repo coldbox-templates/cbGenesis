@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `User.bx` now excludes `password`, `isActive`, `isPasswordReset`, and `is2FactorAuth` from generic population (`populate(rc)`), closing a mass-assignment hole where a `users:write` caller could write a plaintext password or flip those flags through `Users.bx:update()`'s form body. Password changes continue to go only through `UserService.save()`'s bcrypt hashing, which `Users.bx:update()` now calls instead of the entity's raw `.save()`.
+- `SettingService.bulkSave()` now drops a fixed list of security-sensitive keys (`cbSaltingKey`, `cbEncryptionKey`, `cbServerCeilingPerMinute`, `cbServerCeilingLockdown`, `cbTrustProxyHeaders`) unless the caller is a `settings:admin`, closing a privilege-escalation hole where a `settings:write`-only user could overwrite them through `Settings.bx:save()`.
+
 ### Changed
 
 - Upgraded `cborm` to `^6.0.0` and pinned `bx-orm` to `^2` in `server.json` (Hibernate 7).
