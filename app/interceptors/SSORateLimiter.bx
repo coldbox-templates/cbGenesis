@@ -84,8 +84,12 @@ class extends="coldbox.system.Interceptor" {
 		var key = "#static.LIMIT_KEY#:#variables.cbsecurity.getRealIP( trustUpstream = variables.settingService.getSetting( 'cbTrustProxyHeaders', true ) )#"
 
 		// Hit first and decide from the returned count: reading the count and then recording
-		// lets a burst of simultaneous requests all pass the read. See AppThrottle.
-		var attempts = variables.rateLimiter.hit( key, windowSeconds, static.CACHE_NAME )
+		// lets a burst of simultaneous requests all pass the read. The lock makes the count this
+		// request's own: see AppThrottle.countAttempt().
+		var attempts = 0
+		lock name="rateLimitHit-#hash( key )#" type="exclusive" timeout="5" throwOnTimeout="true" {
+			attempts = variables.rateLimiter.hit( key, windowSeconds, static.CACHE_NAME )
+		}
 		if ( attempts <= maxAttempts ) {
 			return
 		}
