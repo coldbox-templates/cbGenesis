@@ -81,7 +81,7 @@ class {
 	numeric function flush() {
 		var snapshot = {}
 
-		lock name="rateLimitHistoryTally" type="exclusive" timeout="5" {
+		lock name="rateLimitHistoryTally" type="exclusive" timeout="2" {
 			snapshot = variables.tally
 			variables.tally = {}
 		}
@@ -113,7 +113,7 @@ class {
 	 */
 	struct function getTallySnapshot() {
 		var copy = {}
-		lock name="rateLimitHistoryTally" type="exclusive" timeout="5" {
+		lock name="rateLimitHistoryTally" type="exclusive" timeout="2" {
 			copy = duplicate( variables.tally )
 		}
 		return copy

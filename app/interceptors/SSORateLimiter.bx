@@ -86,9 +86,15 @@ class extends="coldbox.system.Interceptor" {
 		// Hit first and decide from the returned count: reading the count and then recording
 		// lets a burst of simultaneous requests all pass the read. The lock makes the count this
 		// request's own: see AppThrottle.countAttempt().
-		var attempts = 0
-		lock name="rateLimitHit-#hash( key )#" type="exclusive" timeout="5" throwOnTimeout="true" {
+		// The wait is capped at 2 seconds and never throws: see AppThrottle.countAttempt(). When
+		// the lock stays busy the attempt has no count (-1) and the callback is refused.
+		var attempts = -1
+		lock name="rateLimitHit-#hash( key )#" type="exclusive" timeout="2" throwOnTimeout="false" {
 			attempts = variables.rateLimiter.hit( key, windowSeconds, static.CACHE_NAME )
+		}
+		if ( attempts < 0 ) {
+			sendBackToLogin()
+			return
 		}
 		if ( attempts <= maxAttempts ) {
 			return
@@ -112,6 +118,13 @@ class extends="coldbox.system.Interceptor" {
 			)
 		}
 
+		sendBackToLogin()
+	}
+
+	/**
+	 * Tells the user there were too many attempts and sends them back to the login page.
+	 */
+	private void function sendBackToLogin() {
 		flash.put( "messages", {
 			type   : "error",
 			message: "Too many attempts. Please wait a few minutes and try again."

@@ -119,6 +119,22 @@ class extends="cbsecurity.models.middleware.Throttle" {
 
 		arguments.event.setHTTPHeader( name = "X-RateLimit-Limit", value = arguments.limit.maxAttempts )
 
+		// The counter's lock stayed busy: refuse the request instead of making it wait or
+		// letting it through. This is nothing but a flood on one key, and a request that waits
+		// holds a server thread. It is not counted, audited or tallied: it has no count.
+		if ( attempts < 0 ) {
+			return deny(
+				arguments.event,
+				429,
+				"Too many requests",
+				{
+					"Retry-After"           : 1,
+					"X-RateLimit-Limit"     : arguments.limit.maxAttempts,
+					"X-RateLimit-Remaining" : 0
+				}
+			)
+		}
+
 		if ( attempts > arguments.limit.maxAttempts ) {
 			// Volume goes to the in-memory tally (flushed to the database by a scheduled
 			// task), one entry per blocked request. The audit row below is once per window.
@@ -180,19 +196,24 @@ class extends="cbsecurity.models.middleware.Throttle" {
 	 * The lock can go once the application requires a cbsecurity release whose hit()
 	 * returns the count it made inside its lock.
 	 *
+	 * The wait for the lock is capped at 2 seconds and never throws. The work under the lock
+	 * is an in-memory increment, so a longer wait means a flood on this key, and every
+	 * waiting request holds a server thread.
+	 *
 	 * @key           The counter key.
 	 * @decaySeconds  The window length in seconds.
 	 * @cacheProvider The CacheBox region that holds the counter.
 	 *
-	 * @return The number of attempts in the current window, this one included.
+	 * @return The number of attempts in the current window, this one included, or -1 when the
+	 *         lock was not free within 2 seconds and the attempt was not counted.
 	 */
 	private numeric function countAttempt(
 		required string key,
 		required numeric decaySeconds,
 		required string cacheProvider
 	) {
-		var attempts = 0
-		lock name="rateLimitHit-#hash( arguments.key )#" type="exclusive" timeout="5" throwOnTimeout="true" {
+		var attempts = -1
+		lock name="rateLimitHit-#hash( arguments.key )#" type="exclusive" timeout="2" throwOnTimeout="false" {
 			attempts = variables.rateLimiter.hit( arguments.key, arguments.decaySeconds, arguments.cacheProvider )
 		}
 		return attempts

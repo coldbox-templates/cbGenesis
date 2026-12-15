@@ -144,6 +144,55 @@ class extends="tests.resources.BaseIntegrationSpec" {
 	}
 
 	/**
+	 * A fresh SSORateLimiter for a burst, with stand-ins every thread can call at once. A new,
+	 * autowired instance, so the stand-ins cannot leak into the interceptor the running
+	 * application uses.
+	 *
+	 * @spies      The spies from burstSpies().
+	 * @limiter    The limiter to count with.
+	 * @controller The stand-in controller that records relocate() calls.
+	 *
+	 * @return The SSORateLimiter.
+	 */
+	private function burstInterceptor( required struct spies, required limiter, required controller ) {
+		var interceptor = prepareMock( new app.interceptors.SSORateLimiter( getController() ) );
+		getWireBox().autowire( interceptor );
+		return interceptor
+			.$property( propertyName = "rateLimiter", mock = arguments.limiter )
+			.$property( propertyName = "auditLogService", mock = arguments.spies.audit )
+			.$property( propertyName = "rateLimitBlocks", mock = arguments.spies.blocks )
+			.$property( propertyName = "rateLimitHistory", mock = arguments.spies.history )
+			.$property(
+				propertyName = "rateLimitExclusions",
+				mock         = new tests.resources.ConcurrentStub( { isExcludedIp: false } )
+			)
+			.$property( propertyName = "cbsecurity", mock = new tests.resources.ConcurrentStub( { getRealIP: "203.0.113.8" } ) )
+			.$property( propertyName = "flash", mock = new tests.resources.ConcurrentStub() )
+			.$property( propertyName = "controller", mock = arguments.controller );
+	}
+
+	/**
+	 * The arguments of one preProcess() call of SSORateLimiter for each request of a burst.
+	 *
+	 * @count How many requests.
+	 *
+	 * @return One argument collection per request.
+	 */
+	private array function ssoCalls( required numeric count ) {
+		var calls = [];
+		for ( var i = 1; i <= arguments.count; i++ ) {
+			calls.append( {
+				event        : burstRequest( "cbsso:authorize.callback" ),
+				interceptData: {},
+				buffer       : "",
+				rc           : {},
+				prc          : {}
+			} );
+		}
+		return calls;
+	}
+
+	/**
 	 * Asserts that a burst let exactly maxAttempts requests through and recorded the first
 	 * block of its window once.
 	 *
@@ -589,38 +638,80 @@ class extends="tests.resources.BaseIntegrationSpec" {
 					var maxAttempts = settingService.getSetting( "cbRateLimitMaxAttempts", 5 );
 					var spies = burstSpies();
 					var controller = new tests.resources.ConcurrentStub();
-					// A fresh, autowired instance, so the stand-ins cannot leak into the interceptor
-					// the running application uses.
-					var interceptor = prepareMock( new app.interceptors.SSORateLimiter( getController() ) );
-					getWireBox().autowire( interceptor );
-					interceptor
-						.$property( propertyName = "rateLimiter", mock = new tests.resources.LateCountLimiter() )
-						.$property( propertyName = "auditLogService", mock = spies.audit )
-						.$property( propertyName = "rateLimitBlocks", mock = spies.blocks )
-						.$property( propertyName = "rateLimitHistory", mock = spies.history )
-						.$property(
-							propertyName = "rateLimitExclusions",
-							mock         = new tests.resources.ConcurrentStub( { isExcludedIp: false } )
-						)
-						.$property( propertyName = "cbsecurity", mock = new tests.resources.ConcurrentStub( { getRealIP: "203.0.113.8" } ) )
-						.$property( propertyName = "flash", mock = new tests.resources.ConcurrentStub() )
-						.$property( propertyName = "controller", mock = controller );
-					var calls = [];
-					for ( var i = 1; i <= maxAttempts + 20; i++ ) {
-						calls.append( {
-							event        : burstRequest( "cbsso:authorize.callback" ),
-							interceptData: {},
-							buffer       : "",
-							rc           : {},
-							prc          : {}
-						} );
-					}
+					var interceptor = burstInterceptor( spies, new tests.resources.LateCountLimiter(), controller );
 
-					callAtOnce( interceptor, "preProcess", calls );
+					callAtOnce( interceptor, "preProcess", ssoCalls( maxAttempts + 20 ) );
 
 					expect( controller.callCount( "relocate" ) ).toBe( 20, "Callbacks sent back to the login page" );
 					expect( spies.audit.callCount( "warn" ) ).toBe( 1, "Audit rows written" );
 					expect( spies.blocks.callCount( "recordThrottledWindow" ) ).toBe( 1, "Throttled windows recorded" );
+				} );
+
+				it( "refuses, without counting, a request that cannot get the counter's lock in 2 seconds", () => {
+					// The first request holds the lock for 2.6 seconds inside the limiter, so the
+					// second one gives up waiting and is refused with a 429, not an error.
+					var spies = burstSpies();
+					var throttle = burstThrottle( spies, new tests.resources.LateCountLimiter( 2600 ) );
+					var calls = [
+						{ event: burstRequest( "Auth.doLogin" ), rc: {}, prc: {} },
+						{ event: burstRequest( "Auth.doLogin" ), rc: {}, prc: {} }
+					];
+
+					var blocked = callAtOnce( throttle, "preProcess", calls );
+
+					expect( blocked.filter( ( wasBlocked ) => wasBlocked ).len() ).toBe( 1, "Requests refused" );
+					expect( spies.audit.callCount( "warn" ) ).toBe( 0, "Audit rows written" );
+					expect( spies.blocks.callCount( "recordThrottledWindow" ) ).toBe( 0, "Throttled windows recorded" );
+					expect( spies.history.callCount( "record" ) ).toBe( 0, "Blocked requests tallied" );
+				} );
+
+				it( "sends a cbSSO callback back to the login page when it cannot get the counter's lock in 2 seconds", () => {
+					var spies = burstSpies();
+					var controller = new tests.resources.ConcurrentStub();
+					var interceptor = burstInterceptor( spies, new tests.resources.LateCountLimiter( 2600 ), controller );
+
+					callAtOnce( interceptor, "preProcess", ssoCalls( 2 ) );
+
+					expect( controller.callCount( "relocate" ) ).toBe( 1, "Callbacks sent back to the login page" );
+					expect( spies.audit.callCount( "warn" ) ).toBe( 0, "Audit rows written" );
+					expect( spies.blocks.callCount( "recordThrottledWindow" ) ).toBe( 0, "Throttled windows recorded" );
+				} );
+
+				it( "blocks an IP once when its throttled windows are recorded at the same moment", () => {
+					// windows = 3: with each count going to one caller exactly one of the callers
+					// sees the third. A limiter that hands several callers the same count would
+					// block the IP twice or not at all.
+					settingService.bulkSave( {
+						cbRateLimitAutoBlock             : true,
+						cbRateLimitAutoBlockWindows      : 3,
+						cbRateLimitAutoBlockPeriodMinutes: 60,
+						cbRateLimitAutoBlockHours        : 24
+					} );
+					var created = createObject( "java", "java.util.concurrent.atomic.AtomicInteger" ).init( 0 );
+					var spies = burstSpies();
+					var service = prepareMock( new app.models.security.RateLimitBlockService() );
+					getWireBox().autowire( service );
+					service
+						.$property( propertyName = "rateLimiter", mock = new tests.resources.LateCountLimiter() )
+						.$property( propertyName = "auditLogService", mock = spies.audit )
+						.$property(
+							propertyName = "exclusions",
+							mock         = new tests.resources.ConcurrentStub( { isExcludedIp: false } )
+						)
+						.$( "isBlocked", false )
+						.$( method = "createBlock", callback = () => {
+							created.incrementAndGet();
+							return { blockId: "burst" };
+						} );
+					var calls = [];
+					for ( var i = 1; i <= 10; i++ ) {
+						calls.append( { ipAddress: "203.0.113.50" } );
+					}
+
+					callAtOnce( service, "recordThrottledWindow", calls );
+
+					expect( created.get() ).toBe( 1, "Blocks created" );
+					expect( spies.audit.callCount( "warn" ) ).toBe( 1, "Audit rows written" );
 				} );
 			} );
 		} );
