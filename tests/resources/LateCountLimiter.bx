@@ -1,0 +1,52 @@
+/**
+ * A stand-in for cbsecurity's RateLimiter whose hit() reads the count it returns some time
+ * after counting, as RateLimiter.hit() does in cbsecurity 3.9: it counts under its lock
+ * and reads the shared record after the lock ends. The pause puts the other hits of a burst
+ * in that gap every time, so a caller that trusts the returned count without serializing
+ * its own hits gets the same count for several of them.
+ *
+ * It keeps one count, whatever the key, which is all the burst specs need.
+ */
+class {
+
+	/**
+	 * Constructor.
+	 *
+	 * @pauseMillis How long to wait between counting and reading the count.
+	 *
+	 * @return The limiter.
+	 */
+	function init( numeric pauseMillis = 50 ) {
+		variables.pauseMillis = arguments.pauseMillis
+		variables.attempts    = createObject( "java", "java.util.concurrent.atomic.AtomicInteger" ).init( 0 )
+		return this
+	}
+
+	/**
+	 * Counts an attempt, waits, then reads the count, which by then may include later attempts.
+	 *
+	 * @key           Ignored.
+	 * @decaySeconds  Ignored.
+	 * @cacheProvider Ignored.
+	 *
+	 * @return The number of attempts so far.
+	 */
+	numeric function hit( required string key, numeric decaySeconds = 60, string cacheProvider = "default" ) {
+		variables.attempts.incrementAndGet()
+		sleep( variables.pauseMillis )
+		return variables.attempts.get()
+	}
+
+	/**
+	 * Seconds until the window ends.
+	 *
+	 * @key           Ignored.
+	 * @cacheProvider Ignored.
+	 *
+	 * @return Always 60.
+	 */
+	numeric function availableIn( required string key, string cacheProvider = "default" ) {
+		return 60
+	}
+
+}

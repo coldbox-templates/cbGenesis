@@ -443,6 +443,17 @@ This project has access to the following Model Context Protocol (MCP) documentat
 
 <!-- ℹ️ YOUR PROJECT DOCUMENTATION — Add your custom details below. ColdBox CLI will NOT overwrite this section. -->
 
+## Upgrade Guides (required for every change)
+
+Application owners upgrade older CB Genesis apps by following the agent guides in `.agents/upgrades/` (index and procedure: `.agents/upgrades/README.md`).
+
+**Any new feature, change, fix or removal that requires an application owner to do something must update the upgrade guide in the same change.** That includes dependency or version changes, new or changed files that must be copied or merged, config keys, settings, environment variables, routes, interceptors, migrations, permissions, and behavior changes.
+
+- Add the steps to `.agents/upgrades/<version>.md` for the release the change ships in, where `<version>` is the `box.json` version. Create the file and add a row to the README index if the release has none yet.
+- Follow the headings listed in the README: header, dependencies, files, configuration, database, behavior changes, verification.
+- Also add the user-facing entry to `changelog.md`.
+- If nothing is required of the owner, the guide still gets a one-line "no action required" entry so the version chain has no gaps.
+
 ## About This Application
 
 > ⚠️ Fill in this section to give your AI assistant context about your specific application.

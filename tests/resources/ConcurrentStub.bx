@@ -1,0 +1,52 @@
+/**
+ * A stub that many threads can call at once.
+ *
+ * It counts the calls to each method, whatever its name, and answers each one with the
+ * value given for that method at init(), or with itself so calls can be chained. MockBox
+ * stubs keep their call logs in plain arrays and counters, which calls made at the same
+ * moment can corrupt, so specs that call a stub from several threads use this instead.
+ */
+class {
+
+	/**
+	 * Constructor.
+	 *
+	 * @returns What each method answers, by method name.
+	 *
+	 * @return The stub.
+	 */
+	function init( struct returns = {} ) {
+		variables.returns = arguments.returns
+		variables.calls   = createObject( "java", "java.util.concurrent.ConcurrentHashMap" ).init()
+		return this
+	}
+
+	/**
+	 * How many times a method was called.
+	 *
+	 * @methodName The method's name.
+	 *
+	 * @return The number of calls.
+	 */
+	numeric function callCount( required string methodName ) {
+		var counter = variables.calls.get( lCase( arguments.methodName ) )
+		return isNull( counter ) ? 0 : counter.get()
+	}
+
+	/**
+	 * Counts the call and answers it.
+	 *
+	 * @missingMethodName      The method called.
+	 * @missingMethodArguments Its arguments.
+	 *
+	 * @return The value given for the method at init(), or this stub.
+	 */
+	function onMissingMethod( required string missingMethodName, struct missingMethodArguments = {} ) {
+		var name = lCase( arguments.missingMethodName )
+		variables.calls.putIfAbsent( name, createObject( "java", "java.util.concurrent.atomic.AtomicInteger" ).init( 0 ) )
+		variables.calls.get( name ).incrementAndGet()
+
+		return variables.returns.keyExists( arguments.missingMethodName ) ? variables.returns[ arguments.missingMethodName ] : this
+	}
+
+}
