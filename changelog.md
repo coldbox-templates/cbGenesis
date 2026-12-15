@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added agent upgrade guides in `.agents/upgrades/` (1.1.0 and 1.2.0) for upgrading older CB Genesis apps, and an `AGENTS.md` rule that owner-facing changes must update them.
+
 ### Fixed
 
 - `APITokenService.validateToken` now rejects API tokens whose owner has been deactivated, matching `RememberTokenService`.
