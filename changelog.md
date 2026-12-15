@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `APITokenService.validateToken` now rejects API tokens whose owner has been deactivated, matching `RememberTokenService`.
+- Removed a stale `@throws APIToken.NotFound` from the `revokeToken` documentation, since the method returns a boolean.
+
 ### Changed
 
 - Upgraded `cborm` to `^6.0.0` and pinned `bx-orm` to `^2` in `server.json` (Hibernate 7).
