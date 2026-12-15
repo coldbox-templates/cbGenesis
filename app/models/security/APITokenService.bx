@@ -114,7 +114,7 @@ class extends="app.models.BaseService" {
 	 *
 	 * @rawToken The raw token supplied by the caller.
 	 *
-	 * @throws APIToken.Invalid when the token is missing, inactive, expired, or has no user.
+	 * @throws APIToken.Invalid when the token is missing, inactive, expired, has no user, or its user is inactive.
 	 *
 	 * @return The active, non-expired API token entity.
 	 */
@@ -129,8 +129,12 @@ class extends="app.models.BaseService" {
 			throw( type = "APIToken.Invalid", message = "Invalid API token" )
 		}
 
-		// Expired tokens
-		if ( token.isExpired() || isNull( token.getUser() ) ) {
+		// Expired tokens, orphaned tokens, or tokens owned by a deactivated user
+		if (
+			token.isExpired() ||
+			isNull( token.getUser() ) ||
+			!token.getUser().getIsActive()
+		) {
 			throw( type = "APIToken.Invalid", message = "Invalid API token" )
 		}
 
@@ -160,8 +164,6 @@ class extends="app.models.BaseService" {
 	 * @tokenId The token identifier.
 	 *
 	 * @return True if the token was found and revoked, false if it was not found or already revoked.
-	 *
-	 * @throws APIToken.NotFound when no token matches the identifier.
 	 */
 	boolean function revokeToken( required string tokenId ) {
 		var updateResult = variables.qb

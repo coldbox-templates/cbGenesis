@@ -118,6 +118,22 @@ class extends="tests.resources.BaseIntegrationSpec"{
 				expect( () => apiTokenService.validateToken( revokedToken.rawToken ) ).toThrow( "APIToken.Invalid" )
 			} )
 
+			it( "rejects a token whose user has been deactivated", () => {
+				var tokenData = createTokenFixture(
+					user  = variables.testUser,
+					label = "Inactive user token"
+				)
+
+				// Valid while the user is active
+				expect( apiTokenService.isValidToken( tokenData.rawToken ) ).toBeTrue()
+
+				// Deactivate the owner
+				variables.testUser.setIsActive( false ).save()
+
+				expect( () => apiTokenService.validateToken( tokenData.rawToken ) ).toThrow( "APIToken.Invalid" )
+				expect( apiTokenService.isValidToken( tokenData.rawToken ) ).toBeFalse()
+			} )
+
 			it( "purges expired tokens", () => {
 				var expiredToken = apiTokenService.new()
 				expiredToken
