@@ -8,6 +8,7 @@ Use these files to upgrade an application that was generated from an older CB Ge
 |---|---|---|---|
 | [1.1.0.md](1.1.0.md) | 1.0.x | 1.1.0 | High: replaces the rate limiter, adds 3 tables, new routes and interceptors |
 | [1.2.0.md](1.2.0.md) | 1.1.x | 1.2.0 | Medium: ORM major upgrade (cborm 6, Hibernate 7) |
+| [1.2.1.md](1.2.1.md) | 1.2.0 | 1.2.1 | Low: secrets redacted from settings views/API, password-reset token is now random |
 
 ## Procedure
 

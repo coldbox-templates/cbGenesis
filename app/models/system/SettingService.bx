@@ -111,6 +111,13 @@ class extends="app.models.BaseService" {
 			"cbServerCeilingLockdown",
 			"cbTrustProxyHeaders"
 		]
+		// Settings whose real value must never reach a view or an API response once saved -
+		// redactSecrets() masks these. A caller still sets a new value by saving over it.
+		SECRET_KEYS = [
+			"cbSaltingKey",
+			"cbEncryptionKey",
+			"cbMailPassword"
+		]
 	}
 
 	/**
@@ -218,6 +225,24 @@ class extends="app.models.BaseService" {
 	 */
 	struct function getDefaults() {
 		return duplicate( this.DEFAULTS )
+	}
+
+	/**
+	 * Masks every key in this.SECRET_KEYS with a fixed placeholder, so a secret's real value
+	 * never reaches a view or an API response once it has been saved. A non-empty value is
+	 * masked regardless of what it is; an empty one is left empty, so an unset secret still
+	 * reads as unset. Call this on any settings struct right before it leaves the service.
+	 *
+	 * @settings The settings struct to redact (not mutated - a redacted copy is returned)
+	 */
+	struct function redactSecrets( required struct settings ) {
+		var redacted = duplicate( arguments.settings )
+		this.SECRET_KEYS.each( ( key ) => {
+			if ( redacted.keyExists( key ) && len( redacted[ key ] ) ) {
+				redacted[ key ] = "••••••••"
+			}
+		} )
+		return redacted
 	}
 
 	/**
@@ -330,6 +355,13 @@ class extends="app.models.BaseService" {
 			.memento
 			.filter(
 				( key, value ) => {
+					// A secret field's form value round-trips the redacted placeholder
+					// redactSecrets() put in it whenever the caller doesn't change it (it's
+					// still a named input, read-only or not) - treat that as "leave it alone"
+					// rather than overwriting the real secret with literal dots.
+					if ( this.SECRET_KEYS.contains( key ) && toString( value ) == "••••••••" ) {
+						return false
+					}
 					return allSettings.keyExists( key ) && ( callerIsAdmin || !this.ADMIN_ONLY_KEYS.contains( key ) )
 				}
 			)
@@ -496,6 +528,20 @@ class extends="app.models.BaseService" {
 				max       : arguments.max,
 				sortOrder : arguments.sortOrder
 			)
+
+		// A secret's raw value must never leave the service through the registry search API -
+		// mask it here, the same as redactSecrets() does for a flat settings struct.
+		results.records = results.records.map( ( record ) => {
+			if (
+				record.keyExists( "name" ) &&
+				record.keyExists( "value" ) &&
+				this.SECRET_KEYS.contains( record.name ) &&
+				len( record.value )
+			) {
+				record.value = "••••••••"
+			}
+			return record
+		} )
 
 		return results
 	}

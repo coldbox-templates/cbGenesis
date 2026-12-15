@@ -29,6 +29,9 @@ class extends="BaseSecureHandler" {
 	 */
 	function index( event, rc, prc ) {
 		prc.title = "Settings"
+		// prc.settings (set app-wide in Main.bx:onAppInit) carries raw secret values - redact
+		// before the view renders them into cbSaltingKey/cbMailPassword inputs.
+		prc.settings = settingService.redactSecrets( prc.settings )
 		event.setView( "settings/index" )
 	}
 

@@ -109,6 +109,39 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				expect( settingService.getSetting( "cbServerCeilingPerMinute" ) ).toBe( 450 )
 			} )
 
+			it( "redactSecrets() masks a non-empty SECRET_KEYS value and leaves other keys alone", () => {
+				var redacted = settingService.redactSecrets( {
+					cbSaltingKey  : "the-real-salt",
+					cbMailPassword: "",
+					cbAppName     : "cbGenesis"
+				} )
+
+				expect( redacted.cbSaltingKey ).toBe( "••••••••" )
+				expect( redacted.cbMailPassword ).toBe( "" )
+				expect( redacted.cbAppName ).toBe( "cbGenesis" )
+			} )
+
+			it( "ignores a SECRET_KEYS value in bulkSave() when it is the redacted placeholder", () => {
+				settingService.getAllSettings( force = true )
+				var originalSaltingKey = settingService.getSetting( "cbSaltingKey" )
+
+				// Simulates the settings form round-tripping the masked value redactSecrets()
+				// put in the field, because the admin didn't type a new one.
+				settingService.bulkSave( memento: { cbSaltingKey: "••••••••" }, isAdmin: true )
+
+				expect( settingService.getSetting( "cbSaltingKey" ) ).toBe( originalSaltingKey )
+			} )
+
+			it( "search() masks a SECRET_KEYS value", () => {
+				var results = settingService.search(
+					search     : "cbSaltingKey",
+					currentUser: { }
+				)
+
+				expect( results.records ).toHaveLength( 1 )
+				expect( results.records[ 1 ].value ).toBe( "••••••••" )
+			} )
+
 			it( "self-heals a bulkSave when a cached setting key has no backing database row", () => {
 				// GH #61: bulkSave() used to assume findWhere() always finds a row for any
 				// key the settings cache recognizes, and crashed with "Cannot invoke method
