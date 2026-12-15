@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- `User.bx` now excludes `password`, `isActive`, `isPasswordReset`, and `is2FactorAuth` from generic population (`populate(rc)`), closing a mass-assignment hole where a `users:write` caller could write a plaintext password or flip those flags through `Users.bx:update()`'s form body. Password changes continue to go only through `UserService.save()`'s bcrypt hashing, which `Users.bx:update()` now calls instead of the entity's raw `.save()`.
+- `SettingService.bulkSave()` now drops a fixed list of security-sensitive keys (`cbSaltingKey`, `cbEncryptionKey`, `cbServerCeilingPerMinute`, `cbServerCeilingLockdown`, `cbTrustProxyHeaders`) unless the caller is a `settings:admin`, closing a privilege-escalation hole where a `settings:write`-only user could overwrite them through `Settings.bx:save()`.
+
 ### Added
 
 - Added agent upgrade guides in `.agents/upgrades/` (1.1.0 and 1.2.0) for upgrading older CB Genesis apps, and an `AGENTS.md` rule that owner-facing changes must update them.
@@ -15,16 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `APITokenService.validateToken` now rejects API tokens whose owner has been deactivated, matching `RememberTokenService`.
 - Removed a stale `@throws APIToken.NotFound` from the `revokeToken` documentation, since the method returns a boolean.
+- `AppThrottle` and `SSORateLimiter` count each attempt under a lock of their own. In cbSecurity 3.9, `RateLimiter.hit()` reads the count it returns after its lock ends, so simultaneous requests could get the same count: a request within the limit could be refused, and the first block of a window could be audited and counted toward automatic blocking twice, or not at all.
 
 ### Changed
 
 - Upgraded `cborm` to `^6.0.0` and pinned `bx-orm` to `^2` in `server.json` (Hibernate 7).
 - The `SettingService` search spec stubs the criteria object instead of mocking the removed `cborm.models.criterion.CriteriaBuilder` class.
 - The unverified user spec in `SecurityServiceTest` now populates with `ignoreTargetLists: true`, as the shared test helper does, so the protected `email` property is set.
-
-### Fixed
-
-- `AppThrottle` and `SSORateLimiter` count each attempt under a lock of their own. In cbSecurity 3.9, `RateLimiter.hit()` reads the count it returns after its lock ends, so simultaneous requests could get the same count: a request within the limit could be refused, and the first block of a window could be audited and counted toward automatic blocking twice, or not at all.
 
 ## [1.1.0] - 2026-11-14
 

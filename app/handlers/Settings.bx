@@ -203,7 +203,7 @@ class extends="BaseSecureHandler" {
 	@secured( "settings:admin,settings:write" )
 	function save( event, rc, prc ) {
 		try {
-			settingService.bulkSave( rc )
+			settingService.bulkSave( memento: rc, isAdmin: prc.authUser.hasPermission( "settings:admin" ) )
 			auditLogService.info(
 				action  : "settings.updated",
 				message : "Application settings were updated.",

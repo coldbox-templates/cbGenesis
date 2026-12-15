@@ -100,6 +100,17 @@ class extends="app.models.BaseService" {
 			cbMailTLS                : false,
 			cbMailSSL                : false
 		};
+		// Settings that change the application's security posture. bulkSave() strips these out
+		// unless the caller is a settings:admin, even though they're also valid keys in
+		// DEFAULTS/allSettings - the same admin-only boundary the dedicated endpoints for the
+		// server ceiling (RateLimiting.bx:saveCeiling()) already enforce.
+		ADMIN_ONLY_KEYS = [
+			"cbSaltingKey",
+			"cbEncryptionKey",
+			"cbServerCeilingPerMinute",
+			"cbServerCeilingLockdown",
+			"cbTrustProxyHeaders"
+		]
 	}
 
 	/**
@@ -305,18 +316,21 @@ class extends="app.models.BaseService" {
 	 * This is usually done from the settings display manager
 	 *
 	 * @memento The struct of settings
+	 * @isAdmin Whether the caller has the settings:admin permission. Keys in this.ADMIN_ONLY_KEYS
+	 *          are dropped when false, even if they're present in the memento.
 	 */
-	SettingService function bulkSave( Struct memento ) {
+	SettingService function bulkSave( Struct memento, boolean isAdmin = false ) {
 		validateSettings( arguments.memento )
-		var allSettings = getAllSettings()
-		var oOption = ""
-		var newOptions = []
+		var allSettings   = getAllSettings()
+		var callerIsAdmin = arguments.isAdmin
+		var oOption       = ""
+		var newOptions    = []
 
 		arguments
 			.memento
 			.filter(
 				( key, value ) => {
-					return allSettings.keyExists( key )
+					return allSettings.keyExists( key ) && ( callerIsAdmin || !this.ADMIN_ONLY_KEYS.contains( key ) )
 				}
 			)
 			// Only save, saveable keys
