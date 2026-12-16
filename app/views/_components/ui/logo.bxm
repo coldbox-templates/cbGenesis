@@ -28,7 +28,7 @@
 )#"
       aria-label="#encodeForHTMLAttribute( prc.settings.cbAppname )#">
 	<img class="cb-brand-logo__mark"
-		 src="#prc.settings.cbAppLogo#"
+		 src="#encodeForHTMLAttribute( prc.settings.cbAppLogo )#"
 		 width="#encodeForHTMLAttribute( args.size )#"
 		 height="#encodeForHTMLAttribute( args.size )#"
 		 alt="#encodeForHTMLAttribute( args.alt )#" />

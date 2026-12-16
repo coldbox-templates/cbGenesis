@@ -104,7 +104,7 @@ class extends="BaseSecureHandler" {
 			event.setHTTPHeader( statusCode: 422 )
 		}
 		catch ( any error ) {
-			log.error( "Error saving permission with ID [#permission.permissionId#]: #error.message#", error )
+			log.error( "Error saving permission with ID [#rc.permissionId ?: ''#]: #error.message#", error )
 			results.error = true
 			results.messages = "Permission could not be saved: #error.message & error.detail#"
 			event.setHTTPHeader( statusCode: 500 )

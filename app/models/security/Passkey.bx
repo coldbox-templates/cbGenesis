@@ -291,7 +291,10 @@ class extends="app.models.BaseEntity"{
 			"backupEligible": arguments.isBackupEligible ?: false,
 			"backupState": arguments.isBackedUp,
 			"attestationObject": arguments.attestationObject,
-			"clientDataJSON": arguments.clientDataJson
+			// The property is named clientDataJSONString (line 69) - @column("clientDataJSON")
+			// above only renames the DB column, it doesn't make this.new()/populate()
+			// accept "clientDataJSON" as a key. That mismatch silently no-op'd this field.
+			"clientDataJSONString": arguments.clientDataJson
 		} )
 		.save()
 	}

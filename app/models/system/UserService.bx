@@ -201,7 +201,10 @@ class extends="app.models.BaseService" {
 			.where( "isActive", "=", true )
 			.first()
 
-		if ( !isNull( existing ) ) {
+		// qb's first() returns {} (not null) when nothing matches, so a bare
+		// isNull() here was always false, treating every provider account as
+		// already linked and blocking every real link attempt.
+		if ( !existing.isEmpty() ) {
 			throw(
 				type    = "cbSSO.IdentityOwned",
 				message = "This provider account is already linked to another account or is already linked here."
@@ -237,7 +240,9 @@ class extends="app.models.BaseService" {
 			.where( "isActive", "=", true )
 			.first()
 
-		if ( isNull( identity ) ) {
+		// qb's first() returns {} (not null) when nothing matches - see the same
+		// note in linkSSOIdentity() above.
+		if ( identity.isEmpty() ) {
 			throw( type = "cbSSO.IdentityNotFound", message = "That provider is not linked to your account." )
 		}
 
@@ -307,7 +312,9 @@ class extends="app.models.BaseService" {
 		required any ssoAuthorizationEvent,
 		required any provider
 	) {
-		if ( !arguments.user.isActive() ) {
+		// isActive() doesn't exist on User.bx - only getIsActive() does. This threw
+		// MissingMethodException on every SSO sign-in.
+		if ( !arguments.user.getIsActive() ) {
 			throw( type = "cbSSO.InactiveUser", message = "The local account is inactive." )
 		}
 
@@ -631,6 +638,26 @@ class extends="app.models.BaseService" {
 
 
 	/**
+	 * Encode every string value in a bodyTokens struct for safe HTML-email output.
+	 * cbmailservices' token replacement is a plain string substitution with no
+	 * escaping of its own - a user-controlled value like getFullName() (set at
+	 * registration) or an admin-controlled one like cbAppName (settable via the
+	 * registry API by a settings:write caller) would otherwise land straight in the
+	 * HTML email body. Call this once, right before every mail.configure() call
+	 * below, rather than escaping each value at its own call site.
+	 *
+	 * @tokens The bodyTokens struct to encode (not mutated - an encoded copy is returned)
+	 */
+	private struct function encodeMailTokens( required struct tokens ) {
+		var encoded = {}
+		for ( var key in arguments.tokens ) {
+			var value = arguments.tokens[ key ]
+			encoded[ key ] = isSimpleValue( value ) ? encodeForHTML( toString( value ) ) : value
+		}
+		return encoded
+	}
+
+	/**
 	 * Send a purpose-bound registration verification email to a user.
 	 *
 	 * @user The user to send the registration verification to
@@ -657,7 +684,7 @@ class extends="app.models.BaseService" {
 		}
 
 		return variables.mailservice.newMail()
-			.configure( to: arguments.user.getEmail(), from: settings.cbDefaultEmail, subject: "Verify your " & settings.cbAppName & " account", bodyTokens: bodyTokens, type: "html" )
+			.configure( to: arguments.user.getEmail(), from: settings.cbDefaultEmail, subject: "Verify your " & settings.cbAppName & " account", bodyTokens: encodeMailTokens( bodyTokens ), type: "html" )
 			.setBody( variables.renderer.externalView( "/app/email_templates/registration_verification" ) )
 			.send().getResults()
 	}
@@ -696,7 +723,7 @@ class extends="app.models.BaseService" {
 				to: arguments.user.getEmail(),
 				from: settings.cbDefaultEmail,
 				subject: "You have been invited to " & settings.cbAppName,
-				bodyTokens: bodyTokens,
+				bodyTokens: encodeMailTokens( bodyTokens ),
 				type: "html"
 			)
 			.setBody(
@@ -773,7 +800,7 @@ class extends="app.models.BaseService" {
 				to: arguments.user.getEmail(),
 				from: settings.cbDefaultEmail,
 				subject: "A " & settings.cbAppName & " Password Reset Verification",
-				bodyTokens: bodyTokens,
+				bodyTokens: encodeMailTokens( bodyTokens ),
 				type: "html"
 			)
 			.setBody( variables.renderer.externalView( view: "/app/email_templates/password_verification", args:{
@@ -839,14 +866,14 @@ class extends="app.models.BaseService" {
 				to: email,
 				from: settings.cbDefaultEmail,
 				subject: "Confirm your new " & settings.cbAppName & " email address",
-				bodyTokens: {
+				bodyTokens: encodeMailTokens( {
 					name: arguments.user.getFullName(),
 					email: email,
 					appName: settings.cbAppName,
 					appNameInitial: left( settings.cbAppName, 1 ),
 					linkTimeout: "24 hours",
 					linkToken: event.buildLink( "confirm-email-change?token=#tokenResult.rawToken#" )
-				},
+				} ),
 				type: "html"
 			)
 			.setBody( variables.renderer.externalView( "/app/email_templates/email_change_confirmation" ) )
@@ -858,13 +885,13 @@ class extends="app.models.BaseService" {
 				to: oldEmail,
 				from: settings.cbDefaultEmail,
 				subject: "Your " & settings.cbAppName & " account email is changing",
-				bodyTokens: {
+				bodyTokens: encodeMailTokens( {
 					name: arguments.user.getFullName(),
 					oldEmail: oldEmail,
 					newEmail: email,
 					appName: settings.cbAppName,
 					appNameInitial: left( settings.cbAppName, 1 )
-				},
+				} ),
 				type: "html"
 			)
 			.setBody( variables.renderer.externalView( "/app/email_templates/email_change_notice" ) )
@@ -961,7 +988,7 @@ class extends="app.models.BaseService" {
 				to: arguments.user.getEmail(),
 				from: settings.cbDefaultEmail,
 				subject: "Password Reset Completed",
-				bodyTokens: bodyTokens,
+				bodyTokens: encodeMailTokens( bodyTokens ),
 				type: "html"
 			)
 

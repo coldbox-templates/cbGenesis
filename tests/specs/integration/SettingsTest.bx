@@ -99,6 +99,29 @@ class extends="tests.resources.BaseIntegrationSpec" {
 					expect( imageService.exists( imageService.logoPath( "sm" ) ) ).toBeFalse()
 				} )
 			} )
+
+			story( "cbAppName reaches the page HTML safely", () => {
+				afterEach( () => {
+					settingService.bulkSave( { cbAppName: settingService.getDefaults().cbAppName } )
+				} )
+
+				it( "is HTML-encoded in the <title> tag and page body, not rendered raw", () => {
+					// cbAppName is settable by any settings:write caller (see the
+					// registry endpoints), not just an admin typing in the settings
+					// form - app/layouts/Main.bxm's <title> and _components/app/
+					// includes.bxm's <title> (used by Admin.bxm/AuthCenter.bxm/
+					// AuthSplit.bxm) both used to interpolate it unescaped.
+					var admin = createSettingsAdmin()
+					securityService.authenticate( username: admin.getEmail(), password: "correct-password" )
+					settingService.bulkSave( { cbAppName: "<script>alert(1)</script>" } )
+
+					var event = execute( event = "dashboard.index", renderResults = true )
+					var html = event.getRenderedContent()
+
+					expect( html ).notToInclude( "<script>alert(1)</script>" )
+					expect( html ).toInclude( "&lt;script&gt;" )
+				} )
+			} )
 		} )
 	}
 

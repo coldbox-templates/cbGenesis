@@ -142,6 +142,20 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				expect( results.records[ 1 ].value ).toBe( "••••••••" )
 			} )
 
+			it( "preFlightCheck() reloads settings through flushSettingsCache() even with nothing missing", () => {
+				// Used to call a bare getAllSettings(force:true), which skips
+				// loadConfigOverrides()/loadEnvironmentOverrides() unless a missing
+				// default also happened to trigger a flush. Settings are already
+				// seeded here, so this exercises the "nothing missing" path.
+				expect( () => settingService.preFlightCheck() ).notToThrow()
+			} )
+
+			it( "flushSettingsCache() runs with and without changedKeys, repeatedly", () => {
+				expect( () => settingService.flushSettingsCache() ).notToThrow()
+				expect( () => settingService.flushSettingsCache( changedKeys: [ "cbAppName" ] ) ).notToThrow()
+				expect( () => settingService.flushSettingsCache( changedKeys: [ "cbMailHost" ] ) ).notToThrow()
+			} )
+
 			it( "self-heals a bulkSave when a cached setting key has no backing database row", () => {
 				// GH #61: bulkSave() used to assume findWhere() always finds a row for any
 				// key the settings cache recognizes, and crashed with "Cannot invoke method

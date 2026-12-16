@@ -1,0 +1,33 @@
+class extends="tests.resources.BaseIntegrationSpec" {
+
+	function run() {
+		describe( "Passkey", function() {
+			it( "persists clientDataJson under its real property name", function() {
+				var user = userService.new( properties: {
+					firstName: "Passkey",
+					lastName : "Tester",
+					email    : "passkey-#createUUID()#@example.com",
+					password : variables.testPassword
+				}, ignoreTargetLists: true )
+				userService.save( user )
+
+				var passkey = getInstance( "Passkey" )
+				passkey.storeCredentialForUser(
+					user              : user,
+					credentialId      : toBinary( toBase64( createUUID() ) ),
+					publicKey         : toBinary( toBase64( "fake-public-key" ) ),
+					signatureCount    : 0,
+					isBackupEligible  : false,
+					isBackedUp        : false,
+					attestationObject: toBinary( toBase64( "fake-attestation" ) ),
+					clientDataJson    : '{"type":"webauthn.create"}'
+				)
+
+				var stored = qb.from( "user_passkeys" ).where( "FK_userId", user.getUserId() ).first()
+				expect( stored.isEmpty() ).toBeFalse()
+				expect( stored.clientDataJSON ).toBe( '{"type":"webauthn.create"}' )
+			} );
+		} );
+	}
+
+}

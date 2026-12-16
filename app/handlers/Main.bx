@@ -58,6 +58,28 @@ class extends="coldbox.system.EventHandler" {
 	}
 
 	/**
+	 * Handle a request whose HTTP method isn't allowed for the matched route.
+	 * Left as "" in Coldbox.bx, an unknown method fell through to a raw 500 error
+	 * page instead of a plain 405.
+	 */
+	function onInvalidHTTPMethod( event, rc, prc ) {
+		event.setHTTPHeader( statusCode = 405 );
+		log.warn( "Invalid HTTP method [#event.getHTTPMethod()#] on [#event.getCurrentEvent()#]" )
+		event.renderData( data: "Method not allowed.", statusCode: 405 )
+	}
+
+	/**
+	 * Handle a request that matched no route or handler/action. Left as "" in
+	 * Coldbox.bx, an unknown event fell through to a raw 500 error page instead of
+	 * a plain 404.
+	 */
+	function onInvalidEvent( event, rc, prc ) {
+		event.setHTTPHeader( statusCode = 404 );
+		log.warn( "Invalid event requested: [#event.getCurrentEvent()#]" )
+		event.renderData( data: "Not found.", statusCode: 404 )
+	}
+
+	/**
 	 * Convert an unhandled ColdBox exception into a logged HTTP 500 response.
 	 */
 	function onException( event, rc, prc ) {

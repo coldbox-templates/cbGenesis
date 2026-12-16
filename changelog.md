@@ -14,11 +14,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The password-reset token is now a CSPRNG value (`SecurityService.generatePasswordResetToken()`), not a hash of the salting key, the user's email, their id, and the current second. The old token was forgeable by anyone who could read `cbSaltingKey` back (see the next entry) plus a few hundred guesses of the request's timestamp.
 - `SettingService.redactSecrets()` masks `cbSaltingKey`, `cbEncryptionKey`, and `cbMailPassword` wherever settings reach a view or an API response: `Settings.bx:index()` (the settings page) and `SettingService.search()` (the registry search API, `Settings.bx:registrySearch()`). A `settings:read` caller could previously read these back in page HTML or JSON. `bulkSave()` ignores the masked placeholder value so saving the settings form back unchanged no longer overwrites a real secret with the mask.
 
+- Settings-driven values (`cbAppname`, `cbDefaultTheme`, `cbAppLogo`) are now HTML-escaped wherever they render into a layout or the shared `<title>`/description. An admin who can edit settings (`settings:write`) could previously inject script into every page.
+- Email bodies now HTML-escape every `bodyTokens` value before `cbmailservices`' `@token@` substitution, closing a stored-XSS path through user-controlled names in registration, invitation, email-change, and password-reset emails.
+- Remember-me cookies now set `secure` from a real request-scheme check (`SecurityService.isRequestSecure()`) instead of `cgi.https == "on"`, which was always false on this engine.
+- Sessions are rotated (`sessionRotate()`, preserving existing session data) on every successful local or SSO login, closing a session-fixation window.
+- `doRegister()` and `doActivateInvitation()` in `Auth.bx` now enforce `settingService.isValidPassword()`, matching `doResetPassword()`.
+
+### Fixed
+
+- `UserService.linkSSOIdentity()`/`unlinkSSOIdentity()` now check `.isEmpty()` instead of `isNull()` after a `qb` `.first()` call, which returns `{}`, never `null`, when no row matches - the old checks never triggered.
+- `UserService.updateFromSSO()` now calls `user.getIsActive()` instead of the nonexistent `user.isActive()`, which threw on every SSO sign-in.
+- `Passkey.storeCredentialForUser()` now populates `clientDataJSONString` (the real property name) instead of `clientDataJSON` (the DB column name), which silently never persisted.
+- `Permissions.bx:update()`'s catch block no longer references an undefined local variable, which itself threw and masked the real error.
+- An unknown event now returns 404 and a disallowed HTTP method now returns 405 (`main.onInvalidEvent`/`main.onInvalidHTTPMethod`), instead of both falling through to a raw 500.
+- `SettingService` is now annotated `@singleton`/`@threadSafe` directly (BoxLang does not inherit class-level annotations from a parent class), and its environment-variable lookup uses `createObject("java","java.lang.System")` instead of a file-level import, which hit a classloader race under concurrent first-time resolution.
+
 ### Added
 
 - Added agent upgrade guides in `.agents/upgrades/` (1.1.0 and 1.2.0) for upgrading older CB Genesis apps, and an `AGENTS.md` rule that owner-facing changes must update them.
 
-### Fixed
+### Fixed (continued)
 
 - `APITokenService.validateToken` now rejects API tokens whose owner has been deactivated, matching `RememberTokenService`.
 - Removed a stale `@throws APIToken.NotFound` from the `revokeToken` documentation, since the method returns a boolean.

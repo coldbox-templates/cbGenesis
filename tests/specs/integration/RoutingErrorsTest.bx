@@ -1,0 +1,22 @@
+/**
+ * Tests that an unmatched route or a disallowed HTTP method gets a plain 404/405
+ * through Main.onInvalidEvent()/onInvalidHTTPMethod() instead of falling through to
+ * a raw 500 error page - invalidEventHandler/invalidHTTPMethodHandler were both "" in
+ * Coldbox.bx.
+ */
+class extends="tests.resources.BaseIntegrationSpec" {
+
+	function run() {
+		describe( "Routing error handling", () => {
+			it( "answers an unknown event with a 404, not a 500", () => {
+				var event = get( route = "/this-route-does-not-exist-#createUUID()#", renderResults = false );
+				expect( event.getRenderData().statusCode ).toBe( 404 );
+			} );
+
+			it( "answers a disallowed HTTP method with a 405, not a 500", () => {
+				var event = delete( route = "/login", renderResults = false );
+				expect( event.getRenderData().statusCode ).toBe( 405 );
+			} );
+		} );
+	}
+}
