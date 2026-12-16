@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `User.bx` now excludes `password`, `isActive`, `isPasswordReset`, and `is2FactorAuth` from generic population (`populate(rc)`), closing a mass-assignment hole where a `users:write` caller could write a plaintext password or flip those flags through `Users.bx:update()`'s form body. Password changes continue to go only through `UserService.save()`'s bcrypt hashing, which `Users.bx:update()` now calls instead of the entity's raw `.save()`.
 - `SettingService.bulkSave()` now drops a fixed list of security-sensitive keys (`cbSaltingKey`, `cbEncryptionKey`, `cbServerCeilingPerMinute`, `cbServerCeilingLockdown`, `cbTrustProxyHeaders`) unless the caller is a `settings:admin`, closing a privilege-escalation hole where a `settings:write`-only user could overwrite them through `Settings.bx:save()`.
+- The password-reset token is now a CSPRNG value (`SecurityService.generatePasswordResetToken()`), not a hash of the salting key, the user's email, their id, and the current second. The old token was forgeable by anyone who could read `cbSaltingKey` back (see the next entry) plus a few hundred guesses of the request's timestamp.
+- `SettingService.redactSecrets()` masks `cbSaltingKey`, `cbEncryptionKey`, and `cbMailPassword` wherever settings reach a view or an API response: `Settings.bx:index()` (the settings page) and `SettingService.search()` (the registry search API, `Settings.bx:registrySearch()`). A `settings:read` caller could previously read these back in page HTML or JSON. `bulkSave()` ignores the masked placeholder value so saving the settings form back unchanged no longer overwrites a real secret with the mask.
 
 ### Added
 

@@ -109,6 +109,15 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				expect( securityService.clearPasswordResetToken( token ) ).toBeTrue()
 				expect( securityService.verifyPasswordResetToken( token ).error ).toBeTrue()
 			} )
+
+			it( "generates a different token each time for the same user", () => {
+				// Was a hash of email + user id + second-resolution now(), so two calls within
+				// the same second used to collide. It must now be a CSPRNG token every time.
+				var first  = securityService.generatePasswordResetToken( variables.testUser )
+				var second = securityService.generatePasswordResetToken( variables.testUser )
+
+				expect( first ).notToBe( second )
+			} )
 		} )
 	}
 }
