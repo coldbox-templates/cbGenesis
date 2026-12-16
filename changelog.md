@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-16
+
 ### Security
 
 - `User.bx` now excludes `password`, `isActive`, `isPasswordReset`, and `is2FactorAuth` from generic population (`populate(rc)`), closing a mass-assignment hole where a `users:write` caller could write a plaintext password or flip those flags through `Users.bx:update()`'s form body. Password changes continue to go only through `UserService.save()`'s bcrypt hashing, which `Users.bx:update()` now calls instead of the entity's raw `.save()`.
@@ -70,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - First Release
 
-[unreleased]: https://github.com/coldbox-templates/cbGenesis/compare/v1.1.0...HEAD
+[unreleased]: https://github.com/coldbox-templates/cbGenesis/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/coldbox-templates/cbGenesis/compare/v1.1.0...v1.2.2
 [1.1.0]: https://github.com/coldbox-templates/cbGenesis/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/coldbox-templates/cbGenesis/compare/66b7421f9c17dc56fa58fb365216b3bc6f81bce0...v1.0.0
