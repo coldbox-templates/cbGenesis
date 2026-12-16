@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Permissions.bx:update()`'s catch block no longer references an undefined local variable, which itself threw and masked the real error.
 - An unknown event now returns 404 and a disallowed HTTP method now returns 405 (`main.onInvalidEvent`/`main.onInvalidHTTPMethod`), instead of both falling through to a raw 500.
 - `SettingService` is now annotated `@singleton`/`@threadSafe` directly (BoxLang does not inherit class-level annotations from a parent class), and its environment-variable lookup uses `createObject("java","java.lang.System")` instead of a file-level import, which hit a classloader race under concurrent first-time resolution.
+- `user_passkeys.backupEligible`/`backupState` are now `boolean` columns instead of `bit`, matching every other boolean flag in the schema. Postgres rejected a boolean value into a `bit` column outright, so storing a passkey on Postgres has always failed.
 
 ### Added
 
