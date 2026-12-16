@@ -48,9 +48,9 @@ class {
 			requestContextDecorator : "",
 			controllerDecorator     : "",
 			// Error/Exception Handling
-			invalidHTTPMethodHandler: "",
+			invalidHTTPMethodHandler: "main.onInvalidHTTPMethod",
 			exceptionHandler        : "main.onException",
-			invalidEventHandler     : "",
+			invalidEventHandler     : "main.onInvalidEvent",
 			customErrorTemplate     : "",
 			// Application Aspects
 			handlerCaching          : false,

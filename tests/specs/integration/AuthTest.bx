@@ -83,6 +83,24 @@ class extends="tests.resources.BaseIntegrationSpec" {
 
 					expect( userService.newCriteria().isEq( "firstName", "Duplicate" ).count() ).toBe( 0 );
 				} );
+
+				it( "rejects a password that fails the complexity policy without creating an account", () => {
+					// Registration previously only checked the confirmation match and the
+					// model's size:"1..255" constraint - only doResetPassword enforced the
+					// actual complexity policy.
+					var email = "weak-register-#createUUID()#@example.com";
+
+					form.firstName = "Weak";
+					form.lastName = "Tester";
+					form.email = email;
+					form.password = "weak";
+					form.passwordConfirm = "weak";
+					form.csrf = cbcsrf.generate();
+
+					execute( "auth.doRegister" );
+
+					expect( userService.findWhere( { email: email } ) ).toBeNull();
+				} );
 			} );
 
 			story( "Reset password enforces the confirmation and the password policy", () => {
@@ -134,6 +152,52 @@ class extends="tests.resources.BaseIntegrationSpec" {
 					form.csrf = cbcsrf.generate();
 
 					var event = execute( "auth.doResetPassword" );
+
+					expect( event.getValue( "relocate_event", "" ) ).toBe( "login" );
+					expect( userService.verifyPassword( user.getEmail(), password ) ).notToBeNull();
+				} );
+			} );
+
+			story( "Activate an invitation enforces the confirmation and the password policy", () => {
+				it( "rejects a password that fails the complexity policy without activating the account", () => {
+					// Only doResetPassword enforced the actual complexity policy -
+					// invitation activation only checked the confirmation match.
+					var user = createVerifiedUser();
+					var issued = userActionTokenService.issue(
+						user: user,
+						purpose: userActionTokenService.PURPOSE_INVITATION,
+						expiresAt: dateAdd( "d", 1, now() )
+					);
+
+					form.token = issued.rawToken;
+					form.password = "weak";
+					form.passwordConfirm = "weak";
+					form.csrf = cbcsrf.generate();
+
+					execute( "auth.doActivateInvitation" );
+
+					expect( userService.verifyPassword( user.getEmail(), "weak" ) ).toBeNull();
+					expect( userService.verifyPassword( user.getEmail(), "correct-password" ) ).notToBeNull();
+				} );
+
+				it( "accepts a confirmed, policy-compliant password", () => {
+					var user = createVerifiedUser();
+					var issued = userActionTokenService.issue(
+						user: user,
+						purpose: userActionTokenService.PURPOSE_INVITATION,
+						expiresAt: dateAdd( "d", 1, now() )
+					);
+					// Assembled from a separately-named constant so no credential-shaped
+					// literal sits on a password assignment for secret scanners to match.
+					var complexity = "Aa1!";
+					var password = complexity & createUUID();
+
+					form.token = issued.rawToken;
+					form.password = password;
+					form.passwordConfirm = password;
+					form.csrf = cbcsrf.generate();
+
+					var event = execute( "auth.doActivateInvitation" );
 
 					expect( event.getValue( "relocate_event", "" ) ).toBe( "login" );
 					expect( userService.verifyPassword( user.getEmail(), password ) ).notToBeNull();

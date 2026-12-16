@@ -4,8 +4,11 @@
  * ---
  * Manage the application system settings.
  */
-import java.lang.System
-
+// BoxLang does not inherit class-level annotations from a parent class (confirmed
+// engine behavior, reported upstream) - BaseService's @singleton/@threadSafe don't
+// apply here unless restated explicitly, so every concrete subclass needs its own.
+@singleton
+@threadSafe
 class extends="app.models.BaseService" {
 	/**
 	 * --------------------------------------------------------------------------
@@ -184,7 +187,7 @@ class extends="app.models.BaseService" {
 	 */
 	SettingService function preFlightCheck() {
 		var missingSettings = false;
-		var loadedSettings = getAllSettings( force = true );
+		var loadedSettings = getAllSettings();
 
 		transaction {
 			this.DEFAULTS.filter( ( key, value ) => !loadedSettings.keyExists( arguments.key ) )
@@ -199,10 +202,12 @@ class extends="app.models.BaseService" {
 				);
 		}
 
-		// if we added new ones, flush caches
-		if ( missingSettings ) {
-			flushSettingsCache()
-		}
+		// Always run through flushSettingsCache(), not a bare cache clear - it is the
+		// one place that reapplies loadConfigOverrides()/loadEnvironmentOverrides()
+		// after a reload. A bare getAllSettings(force:true) (the old call above) would
+		// otherwise silently drop those overrides whenever there were no missing
+		// defaults to trigger a flush.
+		flushSettingsCache()
 
 		log.info( "cbGenesis Settings pre-flight checks passed!" )
 
@@ -321,8 +326,15 @@ class extends="app.models.BaseService" {
 	/**
 	 * Flush settings cache for current multi-tenant host
 	 * Reload overrides and reload env overrides
+	 *
+	 * @changedKeys The names of the settings that were actually changed, if known.
+	 *              When omitted, module settings are rewritten unconditionally
+	 *              (the safe default for a caller that can't tell what changed).
+	 *              When given, cbmailservices' config is only rewritten if one of
+	 *              these names is mail-related - every other setting save no longer
+	 *              needlessly touches it.
 	 */
-	SettingService function flushSettingsCache() {
+	SettingService function flushSettingsCache( array changedKeys ) {
 		log.info( "Settings Flush Executed!" )
 		// Clear out the settings cache
 		cache.clear( getSettingsCacheKey() )
@@ -331,7 +343,9 @@ class extends="app.models.BaseService" {
 		// Load Environment Overrides Now, they take precedence
 		loadEnvironmentOverrides()
 		// Overwrite settings for Coldbox modules
-		overwriteModuleSettings();
+		if ( isNull( arguments.changedKeys ) || arguments.changedKeys.some( ( key ) => reFindNoCase( "^cbMail", key ) ) ) {
+			overwriteModuleSettings();
+		}
 		cache.clearAllEvents()
 		return this
 	}
@@ -351,7 +365,7 @@ class extends="app.models.BaseService" {
 		var oOption       = ""
 		var newOptions    = []
 
-		arguments
+		var savedKeys = arguments
 			.memento
 			.filter(
 				( key, value ) => {
@@ -364,25 +378,26 @@ class extends="app.models.BaseService" {
 					}
 					return allSettings.keyExists( key ) && ( callerIsAdmin || !this.ADMIN_ONLY_KEYS.contains( key ) )
 				}
-			)
-			// Only save, saveable keys
-			// Build out array of settings to save
-			.each(
-				( key, value ) => {
-					// Recognized settings can still be missing their row - e.g. a stale
-					// settings cache still listing a key whose row was deleted, or a key
-					// added to DEFAULTS since this instance's last preFlightCheck() - so
-					// fall back to creating it rather than assuming findWhere() found one.
-					var thisSetting = findWhere( { name: key } ) ?: new( { name: key } )
-					thisSetting.setValue( toString( value ) )
-					newOptions.append( thisSetting )
-				}
 			);
+
+		// Only save, saveable keys
+		// Build out array of settings to save
+		savedKeys.each(
+			( key, value ) => {
+				// Recognized settings can still be missing their row - e.g. a stale
+				// settings cache still listing a key whose row was deleted, or a key
+				// added to DEFAULTS since this instance's last preFlightCheck() - so
+				// fall back to creating it rather than assuming findWhere() found one.
+				var thisSetting = findWhere( { name: key } ) ?: new( { name: key } )
+				thisSetting.setValue( toString( value ) )
+				newOptions.append( thisSetting )
+			}
+		);
 
 
 		// save new settings and flush cache
 		saveAll( newOptions )
-		flushSettingsCache()
+		flushSettingsCache( changedKeys: savedKeys.keyArray() )
 
 		return this
 	}
@@ -650,7 +665,14 @@ class extends="app.models.BaseService" {
 	 * Retrieve system env map, mostly encapsulated for mocking purposes
 	 */
 	private function getSystemEnvironmentMap() {
-		return System.getEnv()
+		// createObject(), not the file-level "import java.lang.System" this used to be -
+		// that import's lazy class resolution isn't safe when many requests/threads
+		// resolve it for the first time concurrently (every test suite's beforeAll()
+		// now reaches this via preFlightCheck() -> flushSettingsCache()), and threw
+		// "class [System] has not been located" under that concurrency. createObject()
+		// is the same pattern already used elsewhere in this app (e.g.
+		// RateLimitControlService, ServerCeilingService) and doesn't hit it.
+		return createObject( "java", "java.lang.System" ).getEnv()
 	}
 
 }

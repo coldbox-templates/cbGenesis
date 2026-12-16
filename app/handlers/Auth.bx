@@ -230,6 +230,16 @@ class extends="coldbox.system.EventHandler"{
 			return register( argumentCollection: arguments )
 		}
 
+		// Registration only checked rc.password == rc.passwordConfirm and the model's
+		// size:"1..255" constraint - only doResetPassword enforced the actual policy.
+		if ( !variables.settingService.isValidPassword( rc.password ) ) {
+			flash.put( "messages", {
+				type   : "error",
+				message: "Your password must be at least #prc.settings.cbMinPasswordLength# characters and include uppercase, lowercase, number, and special characters."
+			} )
+			return register( argumentCollection: arguments )
+		}
+
 		// --- Validate ---
 		// email and password are excluded from generic population (User.bx
 		// this.population.exclude) so that a profile save/populate(rc) can never change
@@ -342,6 +352,16 @@ class extends="coldbox.system.EventHandler"{
 		// --- CSRF Verify + Password Confirmation ---
 		if ( !csrfVerify( rc.csrf ) || rc.password != rc.passwordConfirm ) {
 			flash.put( "messages", { type: "error", message: "Please provide matching passwords and try again." } )
+			return relocate( "activate-invitation?token=#encodeForURL( rc.token )#" )
+		}
+
+		// Invitation activation only checked the confirmation match above - only
+		// doResetPassword enforced the actual password policy.
+		if ( !variables.settingService.isValidPassword( rc.password ) ) {
+			flash.put( "messages", {
+				type   : "error",
+				message: "Your password must be at least #prc.settings.cbMinPasswordLength# characters and include uppercase, lowercase, number, and special characters."
+			} )
 			return relocate( "activate-invitation?token=#encodeForURL( rc.token )#" )
 		}
 
