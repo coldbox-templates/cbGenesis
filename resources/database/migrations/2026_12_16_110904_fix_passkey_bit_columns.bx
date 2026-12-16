@@ -18,8 +18,12 @@ class {
 			table.dropColumn( "backupState" )
 		} )
 		schema.alter( "user_passkeys", ( table ) => {
-			table.boolean( "backupEligible" ).default( false )
-			table.boolean( "backupState" ).default( false )
+			// table.boolean()/bit() only append to the blueprint's column list, which
+			// is compiled into SQL directly for a create() blueprint - for an alter()
+			// blueprint, qb needs an explicit addColumn() to register the command that
+			// actually gets compiled into an ALTER TABLE ... ADD COLUMN statement.
+			table.addColumn( table.boolean( "backupEligible" ).default( false ) )
+			table.addColumn( table.boolean( "backupState" ).default( false ) )
 		} )
 	}
 
@@ -29,8 +33,8 @@ class {
 			table.dropColumn( "backupState" )
 		} )
 		schema.alter( "user_passkeys", ( table ) => {
-			table.bit( "backupEligible" )
-			table.bit( "backupState" )
+			table.addColumn( table.bit( "backupEligible" ) )
+			table.addColumn( table.bit( "backupState" ) )
 		} )
 	}
 
