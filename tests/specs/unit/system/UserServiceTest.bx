@@ -30,28 +30,50 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				it( "HTML-encodes a user-controlled name before it reaches the sent email body", () => {
 					// cbmailservices' @token@ substitution is a plain string replace with
 					// no escaping of its own - a firstName/lastName set at registration
-					// would otherwise land straight in the HTML email body. This app's
-					// "development" mail protocol writes each sent mail to a .html file
-					// under /app/logs, which is what's inspected here.
-					var logDir = expandPath( "/app/logs" )
-					var before = directoryList( logDir, false, "name", "*.html" )
+					// would otherwise land straight in the HTML email body. Stubbing
+					// mailservice.newMail() (rather than relying on the "development"
+					// environment's file-based mail protocol) keeps this test independent
+					// of which environment CI happens to boot the app in.
+					// $property() needs the real object, not the WireBox provider proxy
+					// that the injected `userService` property is - the proxy forwards
+					// unknown methods (like MockBox's own $property) to cborm's
+					// onMissingMethod instead of handling them itself.
+					var mockedUserService = prepareMock( new app.models.system.UserService() )
+					getWireBox().autowire( mockedUserService )
 
-					var user = userService.new( properties: {
+					var captured = { bodyTokens: {} }
+					var fakeMail = {
+						configure: function() {
+							captured.bodyTokens = arguments.bodyTokens
+							return fakeMail
+						},
+						setBody: function() {
+							return fakeMail
+						},
+						send: function() {
+							return fakeMail
+						},
+						getResults: function() {
+							return { error: false, errorArray: [] }
+						}
+					}
+					mockedUserService.$property( propertyName: "mailservice", mock: {
+						newMail: function() {
+							return fakeMail
+						}
+					} )
+
+					var user = mockedUserService.new( properties: {
 						firstName: "<script>alert(1)</script>",
 						lastName : "Tester",
 						email    : "xss-mail-#createUUID()#@example.com",
 						password : "correct-password"
 					}, ignoreTargetLists: true )
-					userService.save( user )
-					userService.sendRegistrationVerificationEmail( user )
+					mockedUserService.save( user )
+					mockedUserService.sendRegistrationVerificationEmail( user )
 
-					var after = directoryList( logDir, false, "name", "*.html" )
-					var newFiles = after.filter( ( f ) => !before.contains( f ) )
-					expect( newFiles ).toHaveLength( 1 )
-
-					var mailBody = fileRead( logDir & "/" & newFiles[ 1 ] )
-					expect( mailBody ).notToInclude( "<script>alert(1)</script>" )
-					expect( mailBody ).toInclude( "&lt;script&gt;" )
+					expect( captured.bodyTokens.name ).notToInclude( "<script>alert(1)</script>" )
+					expect( captured.bodyTokens.name ).toInclude( "&lt;script&gt;" )
 				} );
 				it(
 					"normalizes valid sort orders and rejects invalid input",
