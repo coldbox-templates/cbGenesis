@@ -27,6 +27,54 @@ class extends="tests.resources.BaseIntegrationSpec" {
 						expect( userService ).toBeComponent();
 					}
 				);
+				it( "HTML-encodes a user-controlled name before it reaches the sent email body", () => {
+					// cbmailservices' @token@ substitution is a plain string replace with
+					// no escaping of its own - a firstName/lastName set at registration
+					// would otherwise land straight in the HTML email body. Stubbing
+					// mailservice.newMail() (rather than relying on the "development"
+					// environment's file-based mail protocol) keeps this test independent
+					// of which environment CI happens to boot the app in.
+					// $property() needs the real object, not the WireBox provider proxy
+					// that the injected `userService` property is - the proxy forwards
+					// unknown methods (like MockBox's own $property) to cborm's
+					// onMissingMethod instead of handling them itself.
+					var mockedUserService = prepareMock( new app.models.system.UserService() )
+					getWireBox().autowire( mockedUserService )
+
+					var captured = { bodyTokens: {} }
+					var fakeMail = {
+						configure: function() {
+							captured.bodyTokens = arguments.bodyTokens
+							return fakeMail
+						},
+						setBody: function() {
+							return fakeMail
+						},
+						send: function() {
+							return fakeMail
+						},
+						getResults: function() {
+							return { error: false, errorArray: [] }
+						}
+					}
+					mockedUserService.$property( propertyName: "mailservice", mock: {
+						newMail: function() {
+							return fakeMail
+						}
+					} )
+
+					var user = mockedUserService.new( properties: {
+						firstName: "<script>alert(1)</script>",
+						lastName : "Tester",
+						email    : "xss-mail-#createUUID()#@example.com",
+						password : "correct-password"
+					}, ignoreTargetLists: true )
+					mockedUserService.save( user )
+					mockedUserService.sendRegistrationVerificationEmail( user )
+
+					expect( captured.bodyTokens.name ).notToInclude( "<script>alert(1)</script>" )
+					expect( captured.bodyTokens.name ).toInclude( "&lt;script&gt;" )
+				} );
 				it(
 					"normalizes valid sort orders and rejects invalid input",
 					function() {
@@ -204,6 +252,64 @@ class extends="tests.resources.BaseIntegrationSpec" {
 					.whereNull( "revokedAt" )
 					.get();
 				expect( activeTokens.len() ).toBe( 0 );
+			} );
+		} );
+
+		story( "linkSSOIdentity()/unlinkSSOIdentity() correctly detect an existing row", () => {
+			// qb's first() returns {} (not null) when nothing matches - a bare isNull()
+			// after it is always false, so these used to treat every account as already
+			// linked (link always threw IdentityOwned) and never linked (unlink always
+			// threw IdentityNotFound).
+			it( "links a provider identity, then rejects a second link attempt as already owned", () => {
+				var user = createVerifiedUser();
+				var provider = createStub().$( "getName", "google" );
+				var authEvent = createStub()
+					.$( "getUserId", "subject-#createUUID()#" )
+					.$( "getNameIdFormat", "urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress" );
+
+				userService.linkSSOIdentity( user, authEvent, provider );
+
+				expect( () => userService.linkSSOIdentity( user, authEvent, provider ) )
+					.toThrow( "cbSSO.IdentityOwned" );
+			} );
+
+			it( "throws IdentityNotFound unlinking a provider that was never linked", () => {
+				var user = createVerifiedUser();
+
+				expect( () => userService.unlinkSSOIdentity( user, "google" ) )
+					.toThrow( "cbSSO.IdentityNotFound" );
+			} );
+
+			it( "unlinks a previously linked provider when another login method remains", () => {
+				var user = createVerifiedUser();
+				var provider = createStub().$( "getName", "google" );
+				var authEvent = createStub()
+					.$( "getUserId", "subject-#createUUID()#" )
+					.$( "getNameIdFormat", "" );
+				userService.linkSSOIdentity( user, authEvent, provider );
+
+				userService.unlinkSSOIdentity( user, "google" );
+
+				expect( () => userService.unlinkSSOIdentity( user, "google" ) )
+					.toThrow( "cbSSO.IdentityNotFound" );
+			} );
+		} );
+
+		story( "updateFromSSO() gates on the local account being active", () => {
+			it( "rejects an inactive local account", () => {
+				var user = createVerifiedUser();
+				user.setIsActive( false );
+				userService.save( user );
+				var provider = createStub().$( "getName", "google" );
+				var authEvent = createStub()
+					.$( "getFirstName", "New" )
+					.$( "getLastName", "Name" );
+
+				// isActive() doesn't exist on User.bx - only getIsActive() does, so this
+				// call used to throw MissingMethodException on every SSO sign-in instead
+				// of the intended cbSSO.InactiveUser.
+				expect( () => userService.updateFromSSO( user, authEvent, provider ) )
+					.toThrow( "cbSSO.InactiveUser" );
 			} );
 		} );
 	}

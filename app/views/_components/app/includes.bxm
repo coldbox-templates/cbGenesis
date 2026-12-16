@@ -15,7 +15,7 @@
 <!--- ViewPorts --->
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 <!--- Page Title --->
-<title>#args.title#</title>
+<title>#encodeForHTML( args.title )#</title>
 <!--- SES URL Base --->
 <base href="#event.getHTMLBaseURL()#" />
 <!--- Vite CSS + JS --->

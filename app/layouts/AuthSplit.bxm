@@ -1,6 +1,6 @@
 <bx:output>
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="#prc.settings[ "cbDefaultTheme" ]#">
+<html lang="en" data-bs-theme="#encodeForHTMLAttribute( prc.settings[ "cbDefaultTheme" ] )#">
 <head>
     #view( "_components/app/includes", { title: "Authentication" } )#
 </head>
@@ -32,7 +32,7 @@
 
 				<!--- App name --->
                 <h1 class="cb-auth-split-brand-title">
-                    #prc.settings.cbAppname#
+                    #encodeForHTML( prc.settings.cbAppname )#
                 </h1>
 
 				<!--- App tagline --->

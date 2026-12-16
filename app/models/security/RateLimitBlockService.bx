@@ -211,7 +211,16 @@ class {
 			var minutes = variables.settingService.getSetting( "cbRateLimitAutoBlockPeriodMinutes", 60 )
 			var hours   = variables.settingService.getSetting( "cbRateLimitAutoBlockHours", 24 )
 
-			if ( variables.rateLimiter.hit( "autoblock:#entry.key#", minutes * 60, "rateLimit" ) != windows ) {
+			// Hit under a lock so each count goes to one caller: hit() can return the same count to
+			// simultaneous callers (see AppThrottle.countAttempt()), which would skip the block or
+			// create it twice. If the lock stays busy for 2 seconds (-1) skip the count: the
+			// address is already being refused by the throttle and is counted again next window.
+			var hitKey   = "autoblock:#entry.key#"
+			var attempts = -1
+			lock name="rateLimitHit-#hash( hitKey )#" type="exclusive" timeout="2" throwOnTimeout="false" {
+				attempts = variables.rateLimiter.hit( hitKey, minutes * 60, "rateLimit" )
+			}
+			if ( attempts != windows ) {
 				return false
 			}
 

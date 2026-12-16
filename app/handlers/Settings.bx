@@ -29,6 +29,9 @@ class extends="BaseSecureHandler" {
 	 */
 	function index( event, rc, prc ) {
 		prc.title = "Settings"
+		// prc.settings (set app-wide in Main.bx:onAppInit) carries raw secret values - redact
+		// before the view renders them into cbSaltingKey/cbMailPassword inputs.
+		prc.settings = settingService.redactSecrets( prc.settings )
 		event.setView( "settings/index" )
 	}
 
@@ -76,7 +79,7 @@ class extends="BaseSecureHandler" {
 			var isActive = isBoolean( rc.isActive ?: "" ) ? booleanFormat( rc.isActive ) : false
 			if ( !reFind( "^[A-Za-z][A-Za-z0-9_.-]{0,254}$", name ) ) throw( message: "Setting names may contain letters, numbers, dots, underscores, and hyphens." )
 			prc.setting = settingService.new( { name: name, value: toString( rc.value ?: "" ), isActive: isActive } ).validateOrFail().save()
-			settingService.flushSettingsCache()
+			settingService.flushSettingsCache( changedKeys: [ name ] )
 			return response.setData( data: prc.setting.getMemento(), message: "Setting created successfully." )
 		} catch ( ValidationException error ) {
 			return response.failure( message: "Setting validation failed.", statusCode: 422, data: structKeyExists( prc, "setting" ) ? prc.setting.getValidationResults().getAllErrorsAsStruct() : {} )
@@ -95,8 +98,10 @@ class extends="BaseSecureHandler" {
 		try {
 			var name = trim( rc.name ?: "" )
 			if ( !reFind( "^[A-Za-z][A-Za-z0-9_.-]{0,254}$", name ) ) throw( message: "Setting names may contain letters, numbers, dots, underscores, and hyphens." )
-			prc.setting = settingService.getOrFail( rc.settingId ?: "" ).setName( name ).setValue( toString( rc.value ?: "" ) ).validateOrFail().save()
-			settingService.flushSettingsCache()
+			var existing = settingService.getOrFail( rc.settingId ?: "" )
+			var previousName = existing.getName()
+			prc.setting = existing.setName( name ).setValue( toString( rc.value ?: "" ) ).validateOrFail().save()
+			settingService.flushSettingsCache( changedKeys: [ previousName, name ] )
 			return response.setData( data: prc.setting.getMemento(), message: "Setting updated successfully." )
 		} catch ( ValidationException error ) {
 			return response.failure( message: "Setting validation failed.", statusCode: 422, data: structKeyExists( prc, "setting" ) ? prc.setting.getValidationResults().getAllErrorsAsStruct() : {} )
@@ -115,7 +120,7 @@ class extends="BaseSecureHandler" {
 		try {
 			var setting = settingService.getOrFail( rc.settingId ?: "" )
 			var updated = settingService.toggleStatus( setting, isBoolean( rc.isActive ?: "" ) ? booleanFormat( rc.isActive ) : false )
-			settingService.flushSettingsCache()
+			settingService.flushSettingsCache( changedKeys: [ setting.getName() ] )
 			return response.setData( data: updated, message: "Setting status updated successfully." )
 		} catch ( any error ) {
 			return response.failure( message: error.message, statusCode: 400 )
@@ -130,8 +135,10 @@ class extends="BaseSecureHandler" {
 	function deleteRegistry( event, rc, prc ) {
 		var response = event.getResponse()
 		try {
-			settingService.getOrFail( rc.settingId ?: "" ).delete()
-			settingService.flushSettingsCache()
+			var setting = settingService.getOrFail( rc.settingId ?: "" )
+			var deletedName = setting.getName()
+			setting.delete()
+			settingService.flushSettingsCache( changedKeys: [ deletedName ] )
 			return response.setData( data: {}, message: "Setting deleted successfully." )
 		} catch ( any error ) {
 			return response.failure( message: error.message, statusCode: 400 )
@@ -203,7 +210,7 @@ class extends="BaseSecureHandler" {
 	@secured( "settings:admin,settings:write" )
 	function save( event, rc, prc ) {
 		try {
-			settingService.bulkSave( rc )
+			settingService.bulkSave( memento: rc, isAdmin: prc.authUser.hasPermission( "settings:admin" ) )
 			auditLogService.info(
 				action  : "settings.updated",
 				message : "Application settings were updated.",

@@ -363,7 +363,9 @@ class extends="BaseSecureHandler" {
 			}
 
 			var wasLockdown = serverCeilingService.isLockdown()
-			settingService.bulkSave( memento )
+			// This action is @secured( "settings:admin" ) already, so the caller may set
+			// the ADMIN_ONLY_KEYS this writes (cbServerCeilingPerMinute/cbServerCeilingLockdown).
+			settingService.bulkSave( memento: memento, isAdmin: true )
 			serverCeilingService.refresh()
 
 			var status = serverCeilingService.getStatus()

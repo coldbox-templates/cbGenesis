@@ -230,17 +230,29 @@ class extends="coldbox.system.EventHandler"{
 			return register( argumentCollection: arguments )
 		}
 
+		// Registration only checked rc.password == rc.passwordConfirm and the model's
+		// size:"1..255" constraint - only doResetPassword enforced the actual policy.
+		if ( !variables.settingService.isValidPassword( rc.password ) ) {
+			flash.put( "messages", {
+				type   : "error",
+				message: "Your password must be at least #prc.settings.cbMinPasswordLength# characters and include uppercase, lowercase, number, and special characters."
+			} )
+			return register( argumentCollection: arguments )
+		}
+
 		// --- Validate ---
-		// email is excluded from generic population (User.bx this.population.exclude) so
-		// that a profile save can never change it - it may only move through the
-		// request/confirm flow. Registration is the legitimate place to set it for the
-		// first time, so it is assigned explicitly rather than by populating it.
+		// email and password are excluded from generic population (User.bx
+		// this.population.exclude) so that a profile save/populate(rc) can never change
+		// them - email only moves through the request/confirm flow, and password only
+		// through UserService.save()'s bcrypt hashing. Registration is the legitimate
+		// place to set both for the first time, so they are assigned explicitly rather
+		// than by populating them; UserService.save() (via createRegistration()) hashes
+		// the password below since this is a brand-new, unloaded user.
 		prc.oUser = variables.userService.new( {
 			firstName: rc.firstName,
-			lastName : rc.lastName,
-			password : rc.password
+			lastName : rc.lastName
 		} )
-		prc.oUser.setEmail( trim( rc.email ?: "" ) )
+		prc.oUser.setEmail( trim( rc.email ?: "" ) ).setPassword( rc.password )
 
 		// ActiveEntity has no validate(); it exposes isValid()/validateOrFail() and
 		// getValidationResults(). The old prc.oUser.validate() call fell through to
@@ -340,6 +352,16 @@ class extends="coldbox.system.EventHandler"{
 		// --- CSRF Verify + Password Confirmation ---
 		if ( !csrfVerify( rc.csrf ) || rc.password != rc.passwordConfirm ) {
 			flash.put( "messages", { type: "error", message: "Please provide matching passwords and try again." } )
+			return relocate( "activate-invitation?token=#encodeForURL( rc.token )#" )
+		}
+
+		// Invitation activation only checked the confirmation match above - only
+		// doResetPassword enforced the actual password policy.
+		if ( !variables.settingService.isValidPassword( rc.password ) ) {
+			flash.put( "messages", {
+				type   : "error",
+				message: "Your password must be at least #prc.settings.cbMinPasswordLength# characters and include uppercase, lowercase, number, and special characters."
+			} )
 			return relocate( "activate-invitation?token=#encodeForURL( rc.token )#" )
 		}
 

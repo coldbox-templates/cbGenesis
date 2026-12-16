@@ -86,6 +86,76 @@ class extends="tests.resources.BaseIntegrationSpec" {
 				expect( () => settingService.bulkSave( { cbRateLimitWindowSeconds: 86401 } ) ).toThrow( "Setting.Invalid" )
 			} )
 
+			it( "drops ADMIN_ONLY_KEYS from bulkSave() unless the caller is an admin", () => {
+				settingService.getAllSettings( force = true )
+				var originalSaltingKey = settingService.getSetting( "cbSaltingKey" )
+				var originalCeiling    = settingService.getSetting( "cbServerCeilingPerMinute" )
+
+				settingService.bulkSave( {
+					cbSaltingKey            : "attacker-supplied-key",
+					cbServerCeilingLockdown : true,
+					cbServerCeilingPerMinute: 600,
+					cbAppName               : "settings:write got through"
+				} )
+
+				expect( settingService.getSetting( "cbSaltingKey" ) ).toBe( originalSaltingKey )
+				expect( settingService.getSetting( "cbServerCeilingLockdown" ) ).toBeFalse()
+				expect( settingService.getSetting( "cbServerCeilingPerMinute" ) ).toBe( originalCeiling )
+				expect( settingService.getSetting( "cbAppName" ) ).toBe( "settings:write got through" )
+			} )
+
+			it( "saves ADMIN_ONLY_KEYS through bulkSave() when the caller is an admin", () => {
+				settingService.bulkSave( memento: { cbServerCeilingPerMinute: 450 }, isAdmin: true )
+				expect( settingService.getSetting( "cbServerCeilingPerMinute" ) ).toBe( 450 )
+			} )
+
+			it( "redactSecrets() masks a non-empty SECRET_KEYS value and leaves other keys alone", () => {
+				var redacted = settingService.redactSecrets( {
+					cbSaltingKey  : "the-real-salt",
+					cbMailPassword: "",
+					cbAppName     : "cbGenesis"
+				} )
+
+				expect( redacted.cbSaltingKey ).toBe( "••••••••" )
+				expect( redacted.cbMailPassword ).toBe( "" )
+				expect( redacted.cbAppName ).toBe( "cbGenesis" )
+			} )
+
+			it( "ignores a SECRET_KEYS value in bulkSave() when it is the redacted placeholder", () => {
+				settingService.getAllSettings( force = true )
+				var originalSaltingKey = settingService.getSetting( "cbSaltingKey" )
+
+				// Simulates the settings form round-tripping the masked value redactSecrets()
+				// put in the field, because the admin didn't type a new one.
+				settingService.bulkSave( memento: { cbSaltingKey: "••••••••" }, isAdmin: true )
+
+				expect( settingService.getSetting( "cbSaltingKey" ) ).toBe( originalSaltingKey )
+			} )
+
+			it( "search() masks a SECRET_KEYS value", () => {
+				var results = settingService.search(
+					search     : "cbSaltingKey",
+					currentUser: { }
+				)
+
+				expect( results.records ).toHaveLength( 1 )
+				expect( results.records[ 1 ].value ).toBe( "••••••••" )
+			} )
+
+			it( "preFlightCheck() reloads settings through flushSettingsCache() even with nothing missing", () => {
+				// Used to call a bare getAllSettings(force:true), which skips
+				// loadConfigOverrides()/loadEnvironmentOverrides() unless a missing
+				// default also happened to trigger a flush. Settings are already
+				// seeded here, so this exercises the "nothing missing" path.
+				expect( () => settingService.preFlightCheck() ).notToThrow()
+			} )
+
+			it( "flushSettingsCache() runs with and without changedKeys, repeatedly", () => {
+				expect( () => settingService.flushSettingsCache() ).notToThrow()
+				expect( () => settingService.flushSettingsCache( changedKeys: [ "cbAppName" ] ) ).notToThrow()
+				expect( () => settingService.flushSettingsCache( changedKeys: [ "cbMailHost" ] ) ).notToThrow()
+			} )
+
 			it( "self-heals a bulkSave when a cached setting key has no backing database row", () => {
 				// GH #61: bulkSave() used to assume findWhere() always finds a row for any
 				// key the settings cache recognizes, and crashed with "Cannot invoke method
@@ -107,7 +177,7 @@ class extends="tests.resources.BaseIntegrationSpec" {
 
 			it( "searches settings through the criteria builder", () => {
 				var service = prepareMock( settingService )
-				var criteria = createEmptyMock( "cborm.models.criterion.CriteriaBuilder" )
+				var criteria = createStub()
 				var records = [ { name: "cbSearchSetting", value: "value" } ]
 
 				criteria.$( "eq" ).$results( criteria )

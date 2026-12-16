@@ -1,6 +1,6 @@
 <bx:output>
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="#prc.settings[ "cbDefaultTheme" ]#">
+<html lang="en" data-bs-theme="#encodeForHTMLAttribute( prc.settings[ "cbDefaultTheme" ] )#">
 <head>#view( "_components/app/includes" )#</head>
 
 <!--- x-init initializes Alpine stores:

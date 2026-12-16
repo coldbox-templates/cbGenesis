@@ -1,0 +1,41 @@
+class {
+
+	/**
+	 * `user_passkeys.backupEligible`/`backupState` were created with `table.bit()`
+	 * (resources/database/migrations/2026_06_23_214124_users.bx), unlike every
+	 * other boolean flag in the schema, which uses `table.boolean()`. On MySQL/
+	 * MariaDB/MSSQL `bit` happens to accept a BoxLang boolean value; on Postgres
+	 * it is a real bit-string type and rejects one outright ("column
+	 * ... is of type bit but expression is of type boolean"). Drop and re-add as
+	 * `boolean`, defaulting both to false - no passkey rows are expected to exist
+	 * yet on an app this young, and either flag being reset to false only means a
+	 * user re-registers that passkey as non-discoverable/non-backed-up, not a
+	 * lost credential.
+	 */
+	function up( schema, qb ) {
+		schema.alter( "user_passkeys", ( table ) => {
+			table.dropColumn( "backupEligible" )
+			table.dropColumn( "backupState" )
+		} )
+		schema.alter( "user_passkeys", ( table ) => {
+			// table.boolean()/bit() only append to the blueprint's column list, which
+			// is compiled into SQL directly for a create() blueprint - for an alter()
+			// blueprint, qb needs an explicit addColumn() to register the command that
+			// actually gets compiled into an ALTER TABLE ... ADD COLUMN statement.
+			table.addColumn( table.boolean( "backupEligible" ).default( false ) )
+			table.addColumn( table.boolean( "backupState" ).default( false ) )
+		} )
+	}
+
+	function down( schema, qb ) {
+		schema.alter( "user_passkeys", ( table ) => {
+			table.dropColumn( "backupEligible" )
+			table.dropColumn( "backupState" )
+		} )
+		schema.alter( "user_passkeys", ( table ) => {
+			table.addColumn( table.bit( "backupEligible" ) )
+			table.addColumn( table.bit( "backupState" ) )
+		} )
+	}
+
+}
